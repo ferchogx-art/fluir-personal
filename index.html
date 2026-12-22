@@ -225,6 +225,17 @@
     .send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
     /* Progress View */
+    .progress-toolbar {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+      background: #fafbff;
+    }
+    .progress-actions { display: flex; flex-wrap: wrap; gap: 8px; }
     #progress-list {
       flex: 1;
       padding: 16px;
@@ -336,6 +347,14 @@
     </div>
 
     <div class="view" id="view-progress">
+      <div class="progress-toolbar">
+        <span style="font-size:0.85rem;color:var(--muted);">Respaldo local en JSON</span>
+        <div class="progress-actions">
+          <button type="button" class="icon-btn" id="export-btn">⬇️ Exportar JSON</button>
+          <button type="button" class="icon-btn" id="import-btn">⬆️ Importar JSON</button>
+          <input type="file" id="import-file" accept="application/json,.json" hidden />
+        </div>
+      </div>
       <div id="progress-list"></div>
     </div>
   </div>
@@ -345,8 +364,9 @@
     <div class="modal">
       <h2>Configurar Google Gemini API Key</h2>
       <p>
-        Tu llave se guarda <strong>únicamente en este navegador</strong> (`localStorage`). Nunca se sube a GitHub.
-        Puedes crear una gratis en <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Google AI Studio</a>.
+        Tu llave se guarda <strong>únicamente en este navegador</strong> (<code>localStorage</code>). Nunca se sube a GitHub.
+        Crea una clave estándar (evita valores que inicien con <code>AQ.</code>) en
+        <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Google AI Studio</a>.
       </p>
       <input type="password" id="api-key-input" placeholder="Pega tu API Key (AIza...)" />
       <div class="modal-actions">
@@ -357,6 +377,7 @@
   </div>
 
   <script>
+    const MODEL_ID = 'gemini-3.5-flash-lite';
     const STORAGE_KEY_API = 'fluir_gemini_api_key';
     const STORAGE_KEY_PROG = 'fluir_progress_items';
 
@@ -365,7 +386,6 @@
     let recognition = null;
     let isRecording = false;
 
-    // UI Elements
     const chatBox = document.getElementById('chat-box');
     const chatForm = document.getElementById('chat-form');
     const userInput = document.getElementById('user-input');
@@ -378,8 +398,10 @@
     const apiKeyInput = document.getElementById('api-key-input');
     const progCount = document.getElementById('prog-count');
     const progList = document.getElementById('progress-list');
+    const exportBtn = document.getElementById('export-btn');
+    const importBtn = document.getElementById('import-btn');
+    const importFile = document.getElementById('import-file');
 
-    // Tabs
     document.querySelectorAll('.tab').forEach(btn => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
@@ -390,7 +412,6 @@
       });
     });
 
-    // Modal
     document.getElementById('settings-btn').addEventListener('click', () => {
       apiKeyInput.value = localStorage.getItem(STORAGE_KEY_API) || '';
       modal.classList.add('open');
@@ -398,11 +419,14 @@
     document.getElementById('close-modal').addEventListener('click', () => modal.classList.remove('open'));
     document.getElementById('save-key').addEventListener('click', () => {
       const val = apiKeyInput.value.trim();
-      if (val) {
-        localStorage.setItem(STORAGE_KEY_API, val);
-        modal.classList.remove('open');
-        if (history.length === 0) initConversation();
+      if (!val) return;
+      if (val.startsWith('AQ.')) {
+        alert('Esa cadena inicia con AQ. y no es válida para generateContent. Copia una API Key estándar desde Google AI Studio.');
+        return;
       }
+      localStorage.setItem(STORAGE_KEY_API, val);
+      modal.classList.remove('open');
+      if (history.length === 0) initConversation();
     });
 
     document.getElementById('reset-btn').addEventListener('click', initConversation);
@@ -410,7 +434,6 @@
     toneSel.addEventListener('change', initConversation);
     levelSel.addEventListener('change', initConversation);
 
-    // Speech-to-Text (Web Speech API)
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (SpeechRecognition) {
       recognition = new SpeechRecognition();
@@ -442,7 +465,6 @@
       micBtn.title = 'Tu navegador no soporta reconocimiento de voz';
     }
 
-    // Text-to-Speech
     function speak(text) {
       if (!('speechSynthesis' in window)) return;
       window.speechSynthesis.cancel();
@@ -502,6 +524,11 @@
       return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
     }
 
+    function persistProgress() {
+      localStorage.setItem(STORAGE_KEY_PROG, JSON.stringify(progress));
+      progCount.textContent = progress.length;
+    }
+
     function saveProgress(original, corrected, explanation) {
       progress.unshift({
         original,
@@ -510,8 +537,7 @@
         scenario: scenarioSel.options[scenarioSel.selectedIndex].text,
         date: new Date().toLocaleDateString('es-MX')
       });
-      localStorage.setItem(STORAGE_KEY_PROG, JSON.stringify(progress));
-      progCount.textContent = progress.length;
+      persistProgress();
     }
 
     function renderProgress() {
@@ -526,7 +552,7 @@
           <div class="fix">${escapeHtml(item.corrected)}</div>
           <div class="why">${escapeHtml(item.explanation)}</div>
           <div class="prog-meta">
-            <span>${escapeHtml(item.scenario)} • ${escapeHtml(item.date)}</span>
+            <span>${escapeHtml(item.scenario || 'General')} • ${escapeHtml(item.date || '')}</span>
             <button class="icon-btn" onclick="deleteProgress(${idx})" style="padding:4px 8px;font-size:0.75rem;">Borrar</button>
           </div>
         </div>
@@ -535,9 +561,65 @@
 
     window.deleteProgress = (idx) => {
       progress.splice(idx, 1);
-      localStorage.setItem(STORAGE_KEY_PROG, JSON.stringify(progress));
+      persistProgress();
       renderProgress();
     };
+
+    // Exportar JSON
+    exportBtn.addEventListener('click', () => {
+      const payload = {
+        app: 'fluir-personal',
+        exportedAt: new Date().toISOString(),
+        items: progress
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `fluir-progreso-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    // Importar JSON (combina sin duplicar y conserva orden)
+    importBtn.addEventListener('click', () => importFile.click());
+    importFile.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        const incoming = Array.isArray(parsed) ? parsed : parsed.items;
+        if (!Array.isArray(incoming)) throw new Error('Formato de JSON inválido.');
+
+        const validItems = incoming.filter(it => it && typeof it.corrected === 'string');
+        const seen = new Set(progress.map(it => `${it.original}|${it.corrected}|${it.date}`));
+        let added = 0;
+
+        for (const it of validItems) {
+          const key = `${it.original || ''}|${it.corrected}|${it.date || ''}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            progress.push({
+              original: it.original || '',
+              corrected: it.corrected,
+              explanation: it.explanation || '',
+              scenario: it.scenario || 'Importado',
+              date: it.date || new Date().toLocaleDateString('es-MX')
+            });
+            added++;
+          }
+        }
+
+        persistProgress();
+        renderProgress();
+        alert(`Importación lista: ${added} frase(s) nueva(s) agregada(s).`);
+      } catch (err) {
+        alert('No se pudo importar el JSON: ' + err.message);
+      } finally {
+        importFile.value = '';
+      }
+    });
 
     function getSystemPrompt() {
       return `Eres un tutor de inglés conversacional para un hispanohablante.
@@ -562,7 +644,7 @@ Responde SIEMPRE en JSON válido con esta estructura exacta:
         throw new Error('Falta API Key');
       }
 
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL_ID}:generateContent?key=${encodeURIComponent(apiKey)}`;
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -571,7 +653,7 @@ Responde SIEMPRE en JSON válido con esta estructura exacta:
           contents,
           generationConfig: {
             response_mime_type: 'application/json',
-            temperature: 0.7
+            thinkingConfig: { thinkingLevel: 'MINIMAL' }
           }
         })
       });
@@ -582,8 +664,9 @@ Responde SIEMPRE en JSON válido con esta estructura exacta:
       }
 
       const data = await res.json();
-      const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
-      return JSON.parse(rawText);
+      const parts = data.candidates?.[0]?.content?.parts || [];
+      const textPart = parts.find(p => typeof p.text === 'string' && !p.thought) || parts[0];
+      return JSON.parse(textPart?.text || '{}');
     }
 
     async function initConversation() {
@@ -600,7 +683,7 @@ Responde SIEMPRE en JSON válido con esta estructura exacta:
       try {
         const starter = [{ role: 'user', parts: [{ text: 'Inicia la conversación en inglés de acuerdo al escenario y tono.' }] }];
         const res = await callGemini(starter);
-        history.push({ role: 'model', parts: [{ text: res.reply }] });
+        history.push(...starter, { role: 'model', parts: [{ text: res.reply }] });
         appendBotMessage(res.reply, res.translation);
       } catch (e) {
         appendBotMessage('Error: ' + e.message, '');
@@ -616,13 +699,13 @@ Responde SIEMPRE en JSON válido con esta estructura exacta:
 
       userInput.value = '';
       appendUserMessage(text);
-      history.push({ role: 'user', parts: [{ text }] });
+      const nextContents = [...history, { role: 'user', parts: [{ text }] }];
       sendBtn.disabled = true;
 
       try {
-        const res = await callGemini(history);
+        const res = await callGemini(nextContents);
         appendCorrection(text, res.corrected, res.explanation, res.hasError);
-        history.push({ role: 'model', parts: [{ text: res.reply }] });
+        history = [...nextContents, { role: 'model', parts: [{ text: res.reply }] }];
         appendBotMessage(res.reply, res.translation);
       } catch (err) {
         appendBotMessage('Error: ' + err.message, '');
@@ -632,7 +715,6 @@ Responde SIEMPRE en JSON válido con esta estructura exacta:
       }
     });
 
-    // Start
     initConversation();
   </script>
 </body>
