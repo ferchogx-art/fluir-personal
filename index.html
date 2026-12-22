@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fluir Personal – Práctica de Inglés con IA</title>
+  <style>
+    :root {
+      --bg: #f4f6fb;
+      --surface: #ffffff;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --user-bg: #2563eb;
+      --bot-bg: #f8fafc;
+      --corr-bg: #fef3c7;
+      --corr-border: #f59e0b;
+      --corr-text: #92400e;
+      --ok-bg: #dcfce7;
+      --ok-text: #166534;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+      min-height: 100vh;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 760px;
+      background: var(--surface);
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      box-shadow: 0 4px 24px rgba(0, 0, 0, 0.06);
+    }
+
+    header {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--surface);
+    }
+
+    header h1 { font-size: 1.15rem; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    header .actions { display: flex; gap: 8px; }
+
+    button {
+      cursor: pointer;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      transition: 0.15s ease;
+    }
+
+    .icon-btn {
+      background: #f1f5f9;
+      color: var(--text);
+      padding: 8px 12px;
+      font-weight: 500;
+    }
+    .icon-btn:hover { background: #e2e8f0; }
+
+    .tabs {
+      display: flex;
+      border-bottom: 1px solid var(--border);
+      background: #fafbff;
+    }
+    .tab {
+      flex: 1;
+      padding: 10px;
+      background: transparent;
+      color: var(--muted);
+      font-weight: 600;
+      border-bottom: 2px solid transparent;
+      border-radius: 0;
+    }
+    .tab.active {
+      color: var(--primary);
+      border-bottom-color: var(--primary);
+      background: var(--surface);
+    }
+
+    .controls {
+      padding: 10px 14px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+      background: #fafbff;
+    }
+    @media (max-width: 520px) {
+      .controls { grid-template-columns: 1fr 1fr; }
+      .controls select:last-child { grid-column: span 2; }
+    }
+
+    select {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface);
+      font-size: 0.85rem;
+      color: var(--text);
+    }
+
+    .view { display: none; flex: 1; flex-direction: column; overflow: hidden; }
+    .view.active { display: flex; }
+
+    #chat-box {
+      flex: 1;
+      padding: 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .msg {
+      max-width: 85%;
+      padding: 12px 14px;
+      border-radius: 14px;
+      line-height: 1.45;
+      font-size: 0.95rem;
+    }
+    .msg.user {
+      align-self: flex-end;
+      background: var(--user-bg);
+      color: #fff;
+      border-bottom-right-radius: 4px;
+    }
+    .msg.bot {
+      align-self: flex-start;
+      background: var(--bot-bg);
+      border: 1px solid var(--border);
+      border-bottom-left-radius: 4px;
+    }
+    .msg .translation {
+      display: block;
+      margin-top: 6px;
+      font-size: 0.82rem;
+      color: var(--muted);
+      font-style: italic;
+    }
+    .msg .speak-btn {
+      margin-top: 6px;
+      background: transparent;
+      color: var(--primary);
+      font-size: 0.8rem;
+      padding: 2px 6px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+    .msg .speak-btn:hover { background: #eff6ff; }
+
+    .correction-card {
+      align-self: flex-end;
+      max-width: 85%;
+      background: var(--corr-bg);
+      border-left: 4px solid var(--corr-border);
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      color: var(--corr-text);
+    }
+    .correction-card.perfect {
+      background: var(--ok-bg);
+      border-left-color: #22c55e;
+      color: var(--ok-text);
+    }
+    .correction-card strong { display: block; margin-bottom: 2px; }
+
+    .composer {
+      padding: 12px 14px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      background: var(--surface);
+    }
+    #user-input {
+      flex: 1;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 0.95rem;
+      outline: none;
+    }
+    #user-input:focus { border-color: var(--primary); }
+
+    .mic-btn {
+      background: #f1f5f9;
+      color: var(--text);
+      padding: 10px 13px;
+      border-radius: 10px;
+      font-size: 1rem;
+    }
+    .mic-btn.recording {
+      background: #ef4444;
+      color: #fff;
+      animation: pulse 1.2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.6; }
+    }
+
+    .send-btn {
+      background: var(--primary);
+      color: #fff;
+      padding: 10px 16px;
+      font-weight: 600;
+      border-radius: 10px;
+    }
+    .send-btn:hover { background: var(--primary-hover); }
+    .send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* Progress View */
+    #progress-list {
+      flex: 1;
+      padding: 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .prog-item {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      background: #fafbff;
+      font-size: 0.9rem;
+    }
+    .prog-item .orig { color: #b91c1c; text-decoration: line-through; }
+    .prog-item .fix { color: #15803d; font-weight: 600; margin: 4px 0; }
+    .prog-item .why { color: var(--muted); font-size: 0.84rem; }
+    .prog-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 8px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.5);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 10;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface);
+      padding: 20px;
+      border-radius: 14px;
+      width: 100%;
+      max-width: 420px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+    }
+    .modal h2 { font-size: 1.1rem; margin-bottom: 8px; }
+    .modal p { font-size: 0.85rem; color: var(--muted); margin-bottom: 12px; line-height: 1.4; }
+    .modal input {
+      width: 100%;
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 12px;
+      font-size: 0.9rem;
+    }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+    .empty { text-align: center; color: var(--muted); padding: 40px 20px; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>🎙️ Fluir Personal</h1>
+      <div class="actions">
+        <button class="icon-btn" id="reset-btn" title="Nueva conversación">🔄 Reiniciar</button>
+        <button class="icon-btn" id="settings-btn" title="Configurar API Key">⚙️ API Key</button>
+      </div>
+    </header>
+
+    <div class="tabs">
+      <button class="tab active" data-tab="chat">Práctica</button>
+      <button class="tab" data-tab="progress">Mi progreso (<span id="prog-count">0</span>)</button>
+    </div>
+
+    <div class="view active" id="view-chat">
+      <div class="controls">
+        <select id="scenario">
+          <option value="En una cafetería pidiendo café">☕ Cafetería</option>
+          <option value="En un restaurante ordenando comida">🍽️ Restaurante</option>
+          <option value="En una reunión o situación de trabajo">💼 Trabajo</option>
+          <option value="En el aeropuerto o migración">✈️ Aeropuerto</option>
+          <option value="En la recepción de un hotel">🏨 Hotel</option>
+          <option value="En una consulta médica">🩺 Médico</option>
+          <option value="Conversación libre sobre cualquier tema">💬 Práctica libre</option>
+        </select>
+        <select id="tone">
+          <option value="cortés y amable">Tono: Cortés</option>
+          <option value="casual y relajado">Tono: Casual</option>
+          <option value="de broma o con humor">Tono: Broma</option>
+          <option value="de queja educada pero firme">Tono: Queja</option>
+          <option value="muy formal y profesional">Tono: Formal</option>
+        </select>
+        <select id="level">
+          <option value="básico (A1-A2)">Nivel: Básico</option>
+          <option value="intermedio (B1-B2)" selected>Nivel: Intermedio</option>
+          <option value="avanzado (C1)">Nivel: Avanzado</option>
+        </select>
+      </div>
+
+      <div id="chat-box"></div>
+
+      <form class="composer" id="chat-form">
+        <button type="button" class="mic-btn" id="mic-btn" title="Hablar en inglés">🎤</button>
+        <input type="text" id="user-input" placeholder="Escribe o habla en inglés..." autocomplete="off" />
+        <button type="submit" class="send-btn" id="send-btn">Enviar</button>
+      </form>
+    </div>
+
+    <div class="view" id="view-progress">
+      <div id="progress-list"></div>
+    </div>
+  </div>
+
+  <!-- Modal API Key -->
+  <div class="modal-backdrop" id="modal">
+    <div class="modal">
+      <h2>Configurar Google Gemini API Key</h2>
+      <p>
+        Tu llave se guarda <strong>únicamente en este navegador</strong> (`localStorage`). Nunca se sube a GitHub.
+        Puedes crear una gratis en <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Google AI Studio</a>.
+      </p>
+      <input type="password" id="api-key-input" placeholder="Pega tu API Key (AIza...)" />
+      <div class="modal-actions">
+        <button type="button" class="icon-btn" id="close-modal">Cancelar</button>
+        <button type="button" class="send-btn" id="save-key">Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY_API = 'fluir_gemini_api_key';
+    const STORAGE_KEY_PROG = 'fluir_progress_items';
+
+    let history = [];
+    let progress = JSON.parse(localStorage.getItem(STORAGE_KEY_PROG) || '[]');
+    let recognition = null;
+    let isRecording = false;
+
+    // UI Elements
+    const chatBox = document.getElementById('chat-box');
+    const chatForm = document.getElementById('chat-form');
+    const userInput = document.getElementById('user-input');
+    const sendBtn = document.getElementById('send-btn');
+    const micBtn = document.getElementById('mic-btn');
+    const scenarioSel = document.getElementById('scenario');
+    const toneSel = document.getElementById('tone');
+    const levelSel = document.getElementById('level');
+    const modal = document.getElementById('modal');
+    const apiKeyInput = document.getElementById('api-key-input');
+    const progCount = document.getElementById('prog-count');
+    const progList = document.getElementById('progress-list');
+
+    // Tabs
+    document.querySelectorAll('.tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('view-' + btn.dataset.tab).classList.add('active');
+        if (btn.dataset.tab === 'progress') renderProgress();
+      });
+    });
+
+    // Modal
+    document.getElementById('settings-btn').addEventListener('click', () => {
+      apiKeyInput.value = localStorage.getItem(STORAGE_KEY_API) || '';
+      modal.classList.add('open');
+    });
+    document.getElementById('close-modal').addEventListener('click', () => modal.classList.remove('open'));
+    document.getElementById('save-key').addEventListener('click', () => {
+      const val = apiKeyInput.value.trim();
+      if (val) {
+        localStorage.setItem(STORAGE_KEY_API, val);
+        modal.classList.remove('open');
+        if (history.length === 0) initConversation();
+      }
+    });
+
+    document.getElementById('reset-btn').addEventListener('click', initConversation);
+    scenarioSel.addEventListener('change', initConversation);
+    toneSel.addEventListener('change', initConversation);
+    levelSel.addEventListener('change', initConversation);
+
+    // Speech-to-Text (Web Speech API)
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SpeechRecognition) {
+      recognition = new SpeechRecognition();
+      recognition.lang = 'en-US';
+      recognition.interimResults = false;
+      recognition.onresult = (e) => {
+        const transcript = e.results[0][0].transcript;
+        userInput.value = (userInput.value + ' ' + transcript).trim();
+      };
+      recognition.onend = () => {
+        isRecording = false;
+        micBtn.classList.remove('recording');
+      };
+      recognition.onerror = () => {
+        isRecording = false;
+        micBtn.classList.remove('recording');
+      };
+      micBtn.addEventListener('click', () => {
+        if (isRecording) {
+          recognition.stop();
+        } else {
+          isRecording = true;
+          micBtn.classList.add('recording');
+          recognition.start();
+        }
+      });
+    } else {
+      micBtn.disabled = true;
+      micBtn.title = 'Tu navegador no soporta reconocimiento de voz';
+    }
+
+    // Text-to-Speech
+    function speak(text) {
+      if (!('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'en-US';
+      utter.rate = 0.95;
+      window.speechSynthesis.speak(utter);
+    }
+
+    function appendBotMessage(reply, translation) {
+      const div = document.createElement('div');
+      div.className = 'msg bot';
+      const p = document.createElement('span');
+      p.textContent = reply;
+      div.appendChild(p);
+
+      if (translation) {
+        const tr = document.createElement('span');
+        tr.className = 'translation';
+        tr.textContent = translation;
+        div.appendChild(tr);
+      }
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'speak-btn';
+      btn.textContent = '🔊 Escuchar';
+      btn.onclick = () => speak(reply);
+      div.appendChild(btn);
+
+      chatBox.appendChild(div);
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    function appendUserMessage(text) {
+      const div = document.createElement('div');
+      div.className = 'msg user';
+      div.textContent = text;
+      chatBox.appendChild(div);
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    function appendCorrection(original, corrected, explanation, hasError) {
+      const div = document.createElement('div');
+      div.className = hasError ? 'correction-card' : 'correction-card perfect';
+      if (hasError) {
+        div.innerHTML = `<strong>✍️ Mejor así: "${escapeHtml(corrected)}"</strong>${escapeHtml(explanation)}`;
+        saveProgress(original, corrected, explanation);
+      } else {
+        div.innerHTML = `<strong>✅ ¡Muy bien!</strong>${escapeHtml(explanation || 'Tu frase sonó natural y correcta.')}`;
+      }
+      chatBox.appendChild(div);
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    function saveProgress(original, corrected, explanation) {
+      progress.unshift({
+        original,
+        corrected,
+        explanation,
+        scenario: scenarioSel.options[scenarioSel.selectedIndex].text,
+        date: new Date().toLocaleDateString('es-MX')
+      });
+      localStorage.setItem(STORAGE_KEY_PROG, JSON.stringify(progress));
+      progCount.textContent = progress.length;
+    }
+
+    function renderProgress() {
+      progCount.textContent = progress.length;
+      if (progress.length === 0) {
+        progList.innerHTML = '<div class="empty">Aún no hay correcciones guardadas. Empieza a practicar en la pestaña "Práctica".</div>';
+        return;
+      }
+      progList.innerHTML = progress.map((item, idx) => `
+        <div class="prog-item">
+          <div class="orig">${escapeHtml(item.original)}</div>
+          <div class="fix">${escapeHtml(item.corrected)}</div>
+          <div class="why">${escapeHtml(item.explanation)}</div>
+          <div class="prog-meta">
+            <span>${escapeHtml(item.scenario)} • ${escapeHtml(item.date)}</span>
+            <button class="icon-btn" onclick="deleteProgress(${idx})" style="padding:4px 8px;font-size:0.75rem;">Borrar</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    window.deleteProgress = (idx) => {
+      progress.splice(idx, 1);
+      localStorage.setItem(STORAGE_KEY_PROG, JSON.stringify(progress));
+      renderProgress();
+    };
+
+    function getSystemPrompt() {
+      return `Eres un tutor de inglés conversacional para un hispanohablante.
+Escenario: ${scenarioSel.value}.
+Tono de la conversación: ${toneSel.value}.
+Nivel de inglés del estudiante: ${levelSel.value}.
+
+Responde SIEMPRE en JSON válido con esta estructura exacta:
+{
+  "reply": "Tu respuesta natural en inglés para continuar la conversación (1 a 2 oraciones).",
+  "translation": "Traducción natural al español de tu respuesta.",
+  "hasError": true o false (si el último mensaje del usuario tuvo errores gramaticales o sonó poco natural),
+  "corrected": "La frase del usuario corregida en inglés natural (o cadena vacía si no hubo error o si apenas inicia la charla).",
+  "explanation": "Explicación breve y clara en español de por qué se corrigió (o un cumplido breve si estuvo bien)."
+}`;
+    }
+
+    async function callGemini(contents) {
+      const apiKey = localStorage.getItem(STORAGE_KEY_API);
+      if (!apiKey) {
+        modal.classList.add('open');
+        throw new Error('Falta API Key');
+      }
+
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          system_instruction: { parts: [{ text: getSystemPrompt() }] },
+          contents,
+          generationConfig: {
+            response_mime_type: 'application/json',
+            temperature: 0.7
+          }
+        })
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err?.error?.message || 'Error al conectar con Gemini');
+      }
+
+      const data = await res.json();
+      const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+      return JSON.parse(rawText);
+    }
+
+    async function initConversation() {
+      history = [];
+      chatBox.innerHTML = '';
+      progCount.textContent = progress.length;
+
+      if (!localStorage.getItem(STORAGE_KEY_API)) {
+        appendBotMessage('Configura tu API Key gratuita de Gemini en el botón ⚙️ arriba a la derecha para comenzar.', '');
+        return;
+      }
+
+      sendBtn.disabled = true;
+      try {
+        const starter = [{ role: 'user', parts: [{ text: 'Inicia la conversación en inglés de acuerdo al escenario y tono.' }] }];
+        const res = await callGemini(starter);
+        history.push({ role: 'model', parts: [{ text: res.reply }] });
+        appendBotMessage(res.reply, res.translation);
+      } catch (e) {
+        appendBotMessage('Error: ' + e.message, '');
+      } finally {
+        sendBtn.disabled = false;
+      }
+    }
+
+    chatForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const text = userInput.value.trim();
+      if (!text) return;
+
+      userInput.value = '';
+      appendUserMessage(text);
+      history.push({ role: 'user', parts: [{ text }] });
+      sendBtn.disabled = true;
+
+      try {
+        const res = await callGemini(history);
+        appendCorrection(text, res.corrected, res.explanation, res.hasError);
+        history.push({ role: 'model', parts: [{ text: res.reply }] });
+        appendBotMessage(res.reply, res.translation);
+      } catch (err) {
+        appendBotMessage('Error: ' + err.message, '');
+      } finally {
+        sendBtn.disabled = false;
+        userInput.focus();
+      }
+    });
+
+    // Start
+    initConversation();
+  </script>
+</body>
+</html>
