@@ -93,14 +93,13 @@
     .controls {
       padding: 10px 14px;
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(4, 1fr);
       gap: 8px;
       border-bottom: 1px solid var(--border);
       background: #fafbff;
     }
-    @media (max-width: 520px) {
+    @media (max-width: 640px) {
       .controls { grid-template-columns: 1fr 1fr; }
-      .controls select:last-child { grid-column: span 2; }
     }
 
     select {
@@ -152,15 +151,23 @@
       font-style: italic;
     }
     .msg .speak-btn {
-      margin-top: 6px;
+      margin-top: 8px;
       background: transparent;
       color: var(--primary);
       font-size: 0.8rem;
-      padding: 2px 6px;
+      padding: 3px 8px;
       border: 1px solid var(--border);
       border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
     }
     .msg .speak-btn:hover { background: #eff6ff; }
+    .msg.user .speak-btn {
+      color: #ffffff;
+      border-color: rgba(255, 255, 255, 0.45);
+    }
+    .msg.user .speak-btn:hover { background: rgba(255, 255, 255, 0.16); }
 
     .correction-card {
       align-self: flex-end;
@@ -178,6 +185,47 @@
       color: var(--ok-text);
     }
     .correction-card strong { display: block; margin-bottom: 2px; }
+    .correction-card .corr-actions {
+      margin-top: 8px;
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .correction-card .speak-btn {
+      background: rgba(255, 255, 255, 0.72);
+      color: var(--corr-text);
+      border: 1px solid rgba(146, 64, 14, 0.25);
+      border-radius: 6px;
+      padding: 3px 8px;
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+    .correction-card .speak-btn:hover { background: #ffffff; }
+    .correction-card .retry-btn.recording {
+      background: #ef4444;
+      color: #ffffff;
+      border-color: #ef4444;
+      animation: pulse 1.2s infinite;
+    }
+    .retry-result {
+      margin-top: 8px;
+      padding: 7px 9px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      line-height: 1.35;
+      background: rgba(255, 255, 255, 0.78);
+      border: 1px solid rgba(146, 64, 14, 0.2);
+    }
+    .retry-result.pass {
+      background: #dcfce7;
+      border-color: #22c55e;
+      color: #166534;
+    }
+    .retry-result.fail {
+      background: #fee2e2;
+      border-color: #ef4444;
+      color: #991b1b;
+    }
 
     .composer {
       padding: 12px 14px;
@@ -252,7 +300,15 @@
       font-size: 0.9rem;
     }
     .prog-item .orig { color: #b91c1c; text-decoration: line-through; }
-    .prog-item .fix { color: #15803d; font-weight: 600; margin: 4px 0; }
+    .prog-item .fix-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 6px 0;
+      flex-wrap: wrap;
+    }
+    .prog-item .fix { color: #15803d; font-weight: 600; }
     .prog-item .why { color: var(--muted); font-size: 0.84rem; }
     .prog-meta {
       display: flex;
@@ -335,6 +391,11 @@
           <option value="intermedio (B1-B2)" selected>Nivel: Intermedio</option>
           <option value="avanzado (C1)">Nivel: Avanzado</option>
         </select>
+        <select id="speech-rate" title="Velocidad de audio">
+          <option value="0.85">Voz: 0.85x (Lento)</option>
+          <option value="0.95" selected>Voz: 0.95x (Natural)</option>
+          <option value="1.05">Voz: 1.05x (Ágil)</option>
+        </select>
       </div>
 
       <div id="chat-box"></div>
@@ -384,6 +445,7 @@
     let progress = JSON.parse(localStorage.getItem(STORAGE_KEY_PROG) || '[]');
     let recognition = null;
     let isRecording = false;
+    let activeRetry = null; // { recognition, button, statusEl, targetText }
 
     const chatBox = document.getElementById('chat-box');
     const chatForm = document.getElementById('chat-form');
@@ -393,6 +455,7 @@
     const scenarioSel = document.getElementById('scenario');
     const toneSel = document.getElementById('tone');
     const levelSel = document.getElementById('level');
+    const rateSel = document.getElementById('speech-rate');
     const modal = document.getElementById('modal');
     const apiKeyInput = document.getElementById('api-key-input');
     const progCount = document.getElementById('prog-count');
@@ -430,6 +493,15 @@
     levelSel.addEventListener('change', initConversation);
 
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    function stopActiveRetry() {
+      if (!activeRetry) return;
+      try { activeRetry.recognition.stop(); } catch (_) {}
+      activeRetry.button.classList.remove('recording');
+      activeRetry.button.textContent = '🎤 Reintentar frase';
+      activeRetry = null;
+    }
+
     if (SpeechRecognition) {
       recognition = new SpeechRecognition();
       recognition.lang = 'en-US';
@@ -447,6 +519,7 @@
         micBtn.classList.remove('recording');
       };
       micBtn.addEventListener('click', () => {
+        stopActiveRetry();
         if (isRecording) {
           recognition.stop();
         } else {
@@ -460,12 +533,85 @@
       micBtn.title = 'Tu navegador no soporta reconocimiento de voz';
     }
 
+    function normalizePhrase(str) {
+      return String(str || '')
+        .toLowerCase()
+        .replace(/[^a-z0-9'\s]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function computeSimilarity(a, b) {
+      const wa = normalizePhrase(a).split(' ').filter(Boolean);
+      const wb = normalizePhrase(b).split(' ').filter(Boolean);
+      if (wa.length === 0 || wb.length === 0) return 0;
+      const setB = new Set(wb);
+      const matches = wa.filter(w => setB.has(w)).length;
+      const jaccard = matches / new Set([...wa, ...wb]).size;
+      const exactBonus = normalizePhrase(a) === normalizePhrase(b) ? 1 : jaccard;
+      return Math.round(exactBonus * 100);
+    }
+
+    function startRetryPhrase(targetText, button, statusEl) {
+      if (!SpeechRecognition) {
+        statusEl.className = 'retry-result fail';
+        statusEl.textContent = 'Tu navegador no soporta reconocimiento de voz.';
+        return;
+      }
+
+      if (activeRetry && activeRetry.button === button) {
+        stopActiveRetry();
+        return;
+      }
+
+      stopActiveRetry();
+      if (isRecording && recognition) {
+        try { recognition.stop(); } catch (_) {}
+      }
+
+      const rec = new SpeechRecognition();
+      rec.lang = 'en-US';
+      rec.interimResults = false;
+
+      button.classList.add('recording');
+      button.textContent = '⏹️ Detener';
+      statusEl.className = 'retry-result';
+      statusEl.textContent = '🎙️ Escuchando tu intento... di la frase corregida.';
+
+      activeRetry = { recognition: rec, button, statusEl, targetText };
+
+      rec.onresult = (e) => {
+        const spoken = e.results[0][0].transcript || '';
+        const score = computeSimilarity(spoken, targetText);
+        const passed = score >= 75;
+        statusEl.className = `retry-result ${passed ? 'pass' : 'fail'}`;
+        statusEl.innerHTML = passed
+          ? `✅ <strong>¡Muy cerca (${score}% coincidencia)!</strong> Escuché: "${escapeHtml(spoken)}"`
+          : `🔁 <strong>Inténtalo de nuevo (${score}% coincidencia).</strong> Escuché: "${escapeHtml(spoken)}"`;
+      };
+
+      rec.onerror = (e) => {
+        statusEl.className = 'retry-result fail';
+        statusEl.textContent = `No pude capturar el audio (${e.error || 'error de micrófono'}).`;
+      };
+
+      rec.onend = () => {
+        if (activeRetry && activeRetry.recognition === rec) {
+          button.classList.remove('recording');
+          button.textContent = '🎤 Reintentar frase';
+          activeRetry = null;
+        }
+      };
+
+      rec.start();
+    }
+
     function speak(text) {
-      if (!('speechSynthesis' in window)) return;
+      if (!text || !('speechSynthesis' in window)) return;
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
       utter.lang = 'en-US';
-      utter.rate = 0.95;
+      utter.rate = parseFloat(rateSel?.value || '0.95') || 0.95;
       window.speechSynthesis.speak(utter);
     }
 
@@ -497,7 +643,18 @@
     function appendUserMessage(text) {
       const div = document.createElement('div');
       div.className = 'msg user';
-      div.textContent = text;
+      const p = document.createElement('span');
+      p.textContent = text;
+      div.appendChild(p);
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'speak-btn';
+      btn.textContent = '🔊 Escuchar';
+      btn.onclick = () => speak(text);
+      div.appendChild(document.createElement('br'));
+      div.appendChild(btn);
+
       chatBox.appendChild(div);
       chatBox.scrollTop = chatBox.scrollHeight;
     }
@@ -505,8 +662,40 @@
     function appendCorrection(original, corrected, explanation, hasError) {
       const div = document.createElement('div');
       div.className = hasError ? 'correction-card' : 'correction-card perfect';
-      if (hasError) {
+      if (hasError && corrected) {
         div.innerHTML = `<strong>✍️ Mejor así: "${escapeHtml(corrected)}"</strong>${escapeHtml(explanation)}`;
+        const actions = document.createElement('div');
+        actions.className = 'corr-actions';
+
+        const btnCorr = document.createElement('button');
+        btnCorr.type = 'button';
+        btnCorr.className = 'speak-btn';
+        btnCorr.textContent = '🔊 Escuchar correcta';
+        btnCorr.onclick = () => speak(corrected);
+        actions.appendChild(btnCorr);
+
+        const btnOrig = document.createElement('button');
+        btnOrig.type = 'button';
+        btnOrig.className = 'speak-btn';
+        btnOrig.textContent = '🔈 Mi frase';
+        btnOrig.onclick = () => speak(original);
+        actions.appendChild(btnOrig);
+
+        const statusEl = document.createElement('div');
+        statusEl.style.display = 'none';
+
+        const btnRetry = document.createElement('button');
+        btnRetry.type = 'button';
+        btnRetry.className = 'speak-btn retry-btn';
+        btnRetry.textContent = '🎤 Reintentar frase';
+        btnRetry.onclick = () => {
+          statusEl.style.display = 'block';
+          startRetryPhrase(corrected, btnRetry, statusEl);
+        };
+        actions.appendChild(btnRetry);
+
+        div.appendChild(actions);
+        div.appendChild(statusEl);
         saveProgress(original, corrected, explanation);
       } else {
         div.innerHTML = `<strong>✅ ¡Muy bien!</strong>${escapeHtml(explanation || 'Tu frase sonó natural y correcta.')}`;
@@ -541,24 +730,64 @@
         progList.innerHTML = '<div class="empty">Aún no hay correcciones guardadas. Empieza a practicar en la pestaña "Práctica".</div>';
         return;
       }
-      progList.innerHTML = progress.map((item, idx) => `
-        <div class="prog-item">
-          <div class="orig">${escapeHtml(item.original)}</div>
-          <div class="fix">${escapeHtml(item.corrected)}</div>
-          <div class="why">${escapeHtml(item.explanation)}</div>
-          <div class="prog-meta">
-            <span>${escapeHtml(item.scenario || 'General')} • ${escapeHtml(item.date || '')}</span>
-            <button class="icon-btn" onclick="deleteProgress(${idx})" style="padding:4px 8px;font-size:0.75rem;">Borrar</button>
-          </div>
-        </div>
-      `).join('');
-    }
+      progList.innerHTML = '';
+      progress.forEach((item, idx) => {
+        const card = document.createElement('div');
+        card.className = 'prog-item';
 
-    window.deleteProgress = (idx) => {
-      progress.splice(idx, 1);
-      persistProgress();
-      renderProgress();
-    };
+        const orig = document.createElement('div');
+        orig.className = 'orig';
+        orig.textContent = item.original || '';
+        card.appendChild(orig);
+
+        const fixRow = document.createElement('div');
+        fixRow.className = 'fix-row';
+
+        const fix = document.createElement('div');
+        fix.className = 'fix';
+        fix.textContent = item.corrected || '';
+        fixRow.appendChild(fix);
+
+        const speakFixBtn = document.createElement('button');
+        speakFixBtn.type = 'button';
+        speakFixBtn.className = 'icon-btn';
+        speakFixBtn.style.padding = '4px 9px';
+        speakFixBtn.style.fontSize = '0.78rem';
+        speakFixBtn.textContent = '🔊 Escuchar';
+        speakFixBtn.onclick = () => speak(item.corrected);
+        fixRow.appendChild(speakFixBtn);
+
+        card.appendChild(fixRow);
+
+        const why = document.createElement('div');
+        why.className = 'why';
+        why.textContent = item.explanation || '';
+        card.appendChild(why);
+
+        const meta = document.createElement('div');
+        meta.className = 'prog-meta';
+
+        const span = document.createElement('span');
+        span.textContent = `${item.scenario || 'General'} • ${item.date || ''}`;
+        meta.appendChild(span);
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'icon-btn';
+        delBtn.style.padding = '4px 8px';
+        delBtn.style.fontSize = '0.75rem';
+        delBtn.textContent = 'Borrar';
+        delBtn.onclick = () => {
+          progress.splice(idx, 1);
+          persistProgress();
+          renderProgress();
+        };
+        meta.appendChild(delBtn);
+
+        card.appendChild(meta);
+        progList.appendChild(card);
+      });
+    }
 
     exportBtn.addEventListener('click', () => {
       const payload = {
@@ -663,6 +892,7 @@ Responde SIEMPRE en JSON válido con esta estructura exacta:
     }
 
     async function initConversation() {
+      stopActiveRetry();
       history = [];
       chatBox.innerHTML = '';
       progCount.textContent = progress.length;
@@ -690,6 +920,7 @@ Responde SIEMPRE en JSON válido con esta estructura exacta:
       const text = userInput.value.trim();
       if (!text) return;
 
+      stopActiveRetry();
       userInput.value = '';
       appendUserMessage(text);
       const nextContents = [...history, { role: 'user', parts: [{ text }] }];
