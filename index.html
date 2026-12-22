@@ -365,10 +365,9 @@
       <h2>Configurar Google Gemini API Key</h2>
       <p>
         Tu llave se guarda <strong>únicamente en este navegador</strong> (<code>localStorage</code>). Nunca se sube a GitHub.
-        Crea una clave estándar (evita valores que inicien con <code>AQ.</code>) en
-        <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Google AI Studio</a>.
+        Pega la clave generada en <a href="https://aistudio.google.com/app/api-keys" target="_blank" rel="noopener">Google AI Studio</a>.
       </p>
-      <input type="password" id="api-key-input" placeholder="Pega tu API Key (AIza...)" />
+      <input type="password" id="api-key-input" placeholder="Pega tu API Key de Gemini" />
       <div class="modal-actions">
         <button type="button" class="icon-btn" id="close-modal">Cancelar</button>
         <button type="button" class="send-btn" id="save-key">Guardar</button>
@@ -420,10 +419,6 @@
     document.getElementById('save-key').addEventListener('click', () => {
       const val = apiKeyInput.value.trim();
       if (!val) return;
-      if (val.startsWith('AQ.')) {
-        alert('Esa cadena inicia con AQ. y no es válida para generateContent. Copia una API Key estándar desde Google AI Studio.');
-        return;
-      }
       localStorage.setItem(STORAGE_KEY_API, val);
       modal.classList.remove('open');
       if (history.length === 0) initConversation();
@@ -565,7 +560,6 @@
       renderProgress();
     };
 
-    // Exportar JSON
     exportBtn.addEventListener('click', () => {
       const payload = {
         app: 'fluir-personal',
@@ -581,7 +575,6 @@
       URL.revokeObjectURL(url);
     });
 
-    // Importar JSON (combina sin duplicar y conserva orden)
     importBtn.addEventListener('click', () => importFile.click());
     importFile.addEventListener('change', async (e) => {
       const file = e.target.files?.[0];
